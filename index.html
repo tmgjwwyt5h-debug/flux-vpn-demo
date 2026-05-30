@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Flux VPN</title>
+<style>
+  :root {
+    --bg: #050505;
+    --panel: #0d0d0d;
+    --panel-2: #131313;
+    --line: rgba(255,255,255,0.08);
+    --acid: #b4ff00;
+    --acid-dim: rgba(180,255,0,0.12);
+    --text: #f2f2f2;
+    --muted: rgba(255,255,255,0.45);
+    --danger: #ff4d4d;
+    --mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace;
+  }
+  * { box-sizing: border-box; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
+    color: var(--text);
+    display: flex; justify-content: center;
+  }
+  .app {
+    width: 100%; max-width: 430px; min-height: 100vh; background: var(--bg);
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .app::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(rgba(180,255,0,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(180,255,0,0.04) 1px, transparent 1px);
+    background-size: 26px 26px;
+    mask-image: radial-gradient(ellipse at 50% 8%, black 0%, transparent 70%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 8%, black 0%, transparent 70%);
+  }
+
+  /* top bar */
+  .topbar { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 6px; }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .brand .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--acid); display: flex; align-items: center; justify-content: center; }
+  .brand .name { font-size: 17px; font-weight: 800; letter-spacing: -0.5px; }
+  .brand .name span { color: var(--acid); }
+  .demo-tag { font-family: var(--mono); font-size: 9px; letter-spacing: 1.5px; color: var(--muted); border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px; }
+
+  .screen { position: relative; z-index: 1; flex: 1; padding: 8px 20px 96px; overflow-y: auto; }
+  .screen.hidden { display: none; }
+  .eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: 2.5px; color: var(--acid); text-transform: uppercase; margin: 22px 0 12px; display: flex; align-items: center; gap: 8px; }
+  .eyebrow::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--acid); box-shadow: 0 0 8px var(--acid); }
+
+  /* ===== KEY GATE ===== */
+  .gate { position: absolute; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; justify-content: center; padding: 32px; }
+  .gate::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(180,255,0,0.12) 0%, transparent 60%); pointer-events: none; }
+  .gate-inner { position: relative; z-index: 2; }
+  .gate .glyph { width: 86px; height: 86px; margin: 0 auto 26px; filter: drop-shadow(0 14px 30px rgba(180,255,0,0.35)); }
+  .gate h1 { text-align: center; font-size: 28px; font-weight: 800; letter-spacing: -1px; margin: 0 0 8px; }
+  .gate h1 span { color: var(--acid); }
+  .gate p { text-align: center; color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 26px; }
+  .gate input {
+    width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 13px; padding: 15px; font-family: var(--mono); font-size: 15px; text-align: center;
+    letter-spacing: 1px; outline: none; text-transform: uppercase;
+  }
+  .gate input:focus { border-color: var(--acid); }
+  .gate button {
+    width: 100%; margin-top: 12px; background: var(--acid); color: #050505; border: none; cursor: pointer;
+    border-radius: 13px; padding: 15px; font-size: 15px; font-weight: 800;
+  }
+  .gate .fill { display: block; width: 100%; margin-top: 14px; background: none; border: none; color: var(--muted); font-family: var(--mono); font-size: 12px; cursor: pointer; text-decoration: underline; }
+
+  /* ===== CONNECT SCREEN ===== */
+  .connect-status { text-align: center; margin-top: 14px; }
+  .connect-status .eb { font-family: var(--mono); font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; }
+  .connect-status .eb.on { color: var(--acid); }
+  .connect-status .eb.off { color: var(--muted); }
+  .connect-status h2 { font-size: 30px; font-weight: 800; letter-spacing: -1.2px; margin: 6px 0 0; }
+  .connect-status h2 .c { color: var(--acid); }
+
+  .shield-wrap { display: flex; justify-content: center; padding: 26px 0 10px; position: relative; }
+  .shield-bg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 270px; height: 270px; pointer-events: none; transition: opacity .4s ease; }
+  .shield-bg.on { background: radial-gradient(circle, rgba(180,255,0,0.2) 0%, transparent 60%); opacity: 1; }
+  .shield-bg.off { opacity: 0; }
+  .shield-btn { width: 168px; height: 168px; border: none; background: none; cursor: pointer; position: relative; }
+  .shield-btn svg { width: 100%; height: 100%; transition: filter .4s ease; }
+  .shield-btn.on svg { filter: drop-shadow(0 16px 36px rgba(180,255,0,0.5)); }
+  .shield-btn .ring { position: absolute; inset: -6px; border-radius: 50%; border: 1px solid rgba(180,255,0,0.18); opacity: 0; }
+  .shield-btn.on .ring { opacity: 1; animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); opacity: .5; } 50% { transform: scale(1.08); opacity: .1; } }
+
+  .tap-hint { text-align: center; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: 1px; margin-top: 6px; }
+  .uptime { text-align: center; font-family: var(--mono); font-size: 12px; color: var(--acid); letter-spacing: 1px; margin-top: 4px; min-height: 16px; }
+
+  .stats { display: flex; gap: 8px; margin-top: 22px; }
+  .stat { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .stat.accent { background: var(--acid); color: #050505; border-color: var(--acid); }
+  .stat .lab { font-family: var(--mono); font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; opacity: .6; }
+  .stat .val { font-size: 18px; font-weight: 800; margin-top: 5px; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; }
+
+  .server-pill {
+    margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: border-color .15s;
+  }
+  .server-pill:hover { border-color: rgba(180,255,0,0.3); }
+  .server-pill .flag { font-size: 26px; width: 32px; text-align: center; }
+  .server-pill .info { flex: 1; }
+  .server-pill .nm { font-size: 15px; font-weight: 700; }
+  .server-pill .meta { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .server-pill .chev { color: var(--acid); }
+
+  /* ===== SERVERS SCREEN ===== */
+  .search { background: var(--panel-2); border: 1px solid var(--line); border-radius: 13px; padding: 12px 14px; display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
+  .search input { flex: 1; background: none; border: none; outline: none; color: var(--text); font-family: var(--mono); font-size: 13px; }
+  .search input::placeholder { color: rgba(255,255,255,0.3); }
+  .group-label { font-family: var(--mono); font-size: 9px; letter-spacing: 2.5px; color: var(--muted); text-transform: uppercase; margin: 18px 0 8px; }
+  .srv { display: flex; align-items: center; gap: 12px; padding: 13px; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .srv:hover { border-color: rgba(180,255,0,0.3); }
+  .srv.active { border-color: var(--acid); background: var(--acid-dim); }
+  .srv .flag { font-size: 24px; width: 30px; text-align: center; }
+  .srv .info { flex: 1; min-width: 0; }
+  .srv .nm { font-size: 14px; font-weight: 700; }
+  .srv .meta { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 15px; }
+  .bars i { width: 3px; border-radius: 1px; background: var(--acid); box-shadow: 0 0 6px var(--acid); display: block; }
+  .bars i.dim { opacity: 0.25; box-shadow: none; }
+  .tier { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,0.06); color: var(--muted); text-transform: uppercase; }
+  .tier.premium { background: var(--acid-dim); color: var(--acid); }
+  .radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.2); flex-shrink: 0; position: relative; }
+  .srv.active .radio { background: var(--acid); border-color: var(--acid); }
+  .srv.active .radio::after { content: ''; position: absolute; inset: 0; margin: auto; width: 6px; height: 6px; border-radius: 50%; background: #050505; }
+
+  /* ===== SPLIT SCREEN ===== */
+  .seg { display: flex; gap: 4px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 4px; margin-bottom: 12px; }
+  .seg button { flex: 1; background: none; border: none; cursor: pointer; color: var(--muted); border-radius: 10px; font-size: 12px; font-weight: 700; padding: 11px 4px; }
+  .seg button.on { background: var(--acid); color: #050505; }
+  .mode-desc { font-size: 12px; color: var(--muted); line-height: 1.5; margin-bottom: 16px; padding: 0 2px; }
+  .sub-label { font-family: var(--mono); font-size: 10px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; margin: 18px 0 8px; }
+  .rule { display: flex; align-items: center; gap: 11px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .rule:last-of-type { border-bottom: none; }
+  .rule .ic { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; color: #050505; }
+  .rule .nm { flex: 1; min-width: 0; }
+  .rule .nm .t { font-size: 14px; font-weight: 600; }
+  .rule .nm .s { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 6px 9px; border-radius: 7px; cursor: pointer; border: 1px solid var(--line); background: none; text-transform: uppercase; }
+  .pill.vpn { color: var(--acid); border-color: rgba(180,255,0,0.35); background: var(--acid-dim); }
+  .pill.bypass { color: var(--muted); }
+  .x { color: var(--danger); cursor: pointer; font-size: 20px; line-height: 1; padding: 4px 4px 4px 8px; opacity: .6; }
+  .x:hover { opacity: 1; }
+  .add-row { display: flex; gap: 8px; margin-top: 12px; }
+  .add-row input { flex: 1; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 11px; padding: 11px 12px; font-family: var(--mono); font-size: 12px; outline: none; min-width: 0; }
+  .add-row input:focus { border-color: var(--acid); }
+  .add-row button { background: transparent; border: 1px solid var(--line); color: var(--acid); border-radius: 11px; padding: 11px 14px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .empty { font-size: 12px; color: var(--muted); padding: 8px 0; }
+
+  /* ===== TAB BAR ===== */
+  .tabbar {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 5;
+    background: rgba(13,13,13,0.9); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--line); border-radius: 28px; height: 58px; padding: 0 7px;
+    display: flex; align-items: center; gap: 3px;
+  }
+  .tab { width: 46px; height: 44px; border: none; background: none; cursor: pointer; border-radius: 21px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .tab.on { background: var(--acid); color: #050505; width: 104px; gap: 7px; font-size: 12px; font-weight: 800; }
+  .tab .lbl { display: none; }
+  .tab.on .lbl { display: inline; }
+
+  .toast { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%) translateY(16px); background: var(--acid); color: #050505; padding: 10px 16px; border-radius: 11px; font-weight: 700; font-size: 13px; opacity: 0; transition: all .25s; z-index: 40; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== KEY GATE ===== -->
+  <div class="gate" id="gate">
+    <div class="gate-inner">
+      <svg class="glyph" viewBox="0 0 130 145" fill="none">
+        <defs>
+          <linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d4ff66"/><stop offset="45%" stop-color="#b4ff00"/><stop offset="100%" stop-color="#7eb500"/></linearGradient>
+        </defs>
+        <path d="M65 5 L10 22 V65 C10 100 35 130 65 140 C95 130 120 100 120 65 V22 L65 5 Z" fill="url(#gg)" stroke="#d4ff66" stroke-width="1.5"/>
+        <path d="M70 45 L52 78 H64 L60 100 L82 65 H68 L70 45 Z" fill="#050505" stroke-linejoin="round"/>
+      </svg>
+      <h1>Flux <span>VPN</span></h1>
+      <p>Вставьте ключ доступа,<br>чтобы подключиться</p>
+      <input id="keyInput" placeholder="FLUX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" />
+      <button onclick="unlock()">Подключить</button>
+      <button class="fill" onclick="fillDemo()">Использовать демо-ключ</button>
+    </div>
+  </div>
+
+  <!-- ===== TOP BAR ===== -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark"><svg width="15" height="15" viewBox="0 0 24 24"><path d="M12 2 L4 5 V11 C4 16 8 20 12 22 C16 20 20 16 20 11 V5 L12 2 Z" fill="#050505"/></svg></div>
+      <div class="name">Flux <span>VPN</span></div>
+    </div>
+    <div class="demo-tag">DEMO</div>
+  </div>
+
+  <!-- ===== CONNECT SCREEN ===== -->
+  <div class="screen" id="screen-connect">
+    <div class="connect-status">
+      <div class="eb off" id="connEb">// DISCONNECTED</div>
+      <h2 id="connTitle">Не <span class="c">защищено</span></h2>
+    </div>
+    <div class="shield-wrap">
+      <div class="shield-bg off" id="shieldBg"></div>
+      <button class="shield-btn off" id="shieldBtn" onclick="toggleConnect()">
+        <span class="ring"></span>
+        <svg viewBox="0 0 130 145" fill="none">
+          <defs>
+            <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d4ff66"/><stop offset="45%" stop-color="#b4ff00"/><stop offset="100%" stop-color="#7eb500"/></linearGradient>
+          </defs>
+          <path id="shieldBody" d="M65 5 L10 22 V65 C10 100 35 130 65 140 C95 130 120 100 120 65 V22 L65 5 Z" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
+          <path id="shieldBolt" d="M70 45 L52 78 H64 L60 100 L82 65 H68 L70 45 Z" fill="rgba(255,255,255,0.3)" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="tap-hint" id="tapHint">Нажми, чтобы подключиться</div>
+    <div class="uptime" id="uptime"></div>
+
+    <div class="stats">
+      <div class="stat"><div class="lab">↓ Down</div><div class="val" id="stDown">0.0</div></div>
+      <div class="stat"><div class="lab">↑ Up</div><div class="val" id="stUp">0.0</div></div>
+      <div class="stat accent"><div class="lab">Ping</div><div class="val" id="stPing">—</div></div>
+    </div>
+
+    <div class="eyebrow">Сервер</div>
+    <div class="server-pill" onclick="goTab('servers')">
+      <div class="flag" id="cpFlag">🇩🇪</div>
+      <div class="info">
+        <div class="nm" id="cpName">Germany · Frankfurt</div>
+        <div class="meta" id="cpMeta">Авто · 23ms · load 12%</div>
+      </div>
+      <svg class="chev" width="18" height="18" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    </div>
+  </div>
+
+  <!-- ===== SERVERS SCREEN ===== -->
+  <div class="screen hidden" id="screen-servers">
+    <div class="eyebrow">Серверы · 8</div>
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="srvSearch" placeholder="Поиск страны или города" oninput="renderServers()" />
+    </div>
+    <div id="serverGroups"></div>
+  </div>
+
+  <!-- ===== SPLIT SCREEN ===== -->
+  <div class="screen hidden" id="screen-split">
+    <div class="eyebrow">Split-tunnel</div>
+    <div class="seg" id="modeSeg">
+      <button data-mode="full" onclick="setMode('full')">Всё через VPN</button>
+      <button data-mode="split_include" onclick="setMode('split_include')">Только выбранное</button>
+      <button data-mode="split_exclude" onclick="setMode('split_exclude')">Кроме выбранного</button>
+    </div>
+    <div class="mode-desc" id="modeDesc"></div>
+
+    <div class="sub-label">Приложения</div>
+    <div id="appList"></div>
+    <div class="add-row">
+      <input id="appName" placeholder="Имя" />
+      <input id="appBundle" placeholder="bundle id" />
+      <button onclick="addApp()">+ App</button>
+    </div>
+
+    <div class="sub-label" style="margin-top:22px;">Сайты</div>
+    <div id="siteList"></div>
+    <div class="add-row">
+      <input id="siteDomain" placeholder="netflix.com" />
+      <button onclick="addSite()">+ Site</button>
+    </div>
+  </div>
+
+  <!-- ===== TAB BAR ===== -->
+  <div class="tabbar">
+    <button class="tab on" data-tab="connect" onclick="goTab('connect')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2 L4 5 V11 C4 16 8 20 12 22 C16 20 20 16 20 11 V5 L12 2 Z" fill="currentColor"/></svg>
+      <span class="lbl">Защита</span>
+    </button>
+    <button class="tab" data-tab="servers" onclick="goTab('servers')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="4"/><path d="M12 3 V21 M3 12 H21"/></svg>
+      <span class="lbl">Серверы</span>
+    </button>
+    <button class="tab" data-tab="split" onclick="goTab('split')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="5" cy="6" r="2.4" fill="currentColor"/><circle cx="19" cy="6" r="2.4"/><circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="18" r="2.4" fill="currentColor"/><path d="M7.4 6 H16.6 M7.4 18 H16.6 M5 8.4 V15.6 M19 8.4 V15.6"/></svg>
+      <span class="lbl">Маршруты</span>
+    </button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const DEMO_KEY = 'FLUX-DEMO-0000-0000';
+
+const SERVERS = [
+  { code:'de-fra-01', name:'Germany · Frankfurt', cc:'de', ping:23,  load:12, tier:'standard' },
+  { code:'nl-ams-01', name:'Netherlands · AMS',   cc:'nl', ping:31,  load:8,  tier:'standard' },
+  { code:'us-nyc-01', name:'United States · NY',  cc:'us', ping:87,  load:34, tier:'standard' },
+  { code:'gb-lon-01', name:'United Kingdom · LDN',cc:'gb', ping:45,  load:18, tier:'standard' },
+  { code:'fr-par-01', name:'France · Paris',      cc:'fr', ping:29,  load:14, tier:'standard' },
+  { code:'jp-tok-01', name:'Japan · Tokyo',       cc:'jp', ping:142, load:28, tier:'premium' },
+  { code:'sg-sin-01', name:'Singapore',           cc:'sg', ping:121, load:22, tier:'premium' },
+  { code:'ae-dxb-01', name:'UAE · Dubai',         cc:'ae', ping:98,  load:41, tier:'premium' },
+];
+
+const DEFAULTS = {
+  key: null, connected: false, activeServer: 'de-fra-01', mode: 'split_include',
+  apps: [
+    { id:1, bundle_id:'org.telegram.Telegram', app_name:'Telegram', action:'vpn' },
+    { id:2, bundle_id:'com.burbn.instagram',   app_name:'Instagram', action:'vpn' },
+    { id:3, bundle_id:'com.atebits.Tweetie2',  app_name:'X', action:'vpn' },
+    { id:4, bundle_id:'com.google.ios.youtube',app_name:'YouTube', action:'vpn' },
+    { id:5, bundle_id:'net.whatsapp.WhatsApp', app_name:'WhatsApp', action:'bypass' },
+  ],
+  sites: [
+    { id:1, domain:'netflix.com', action:'vpn' },
+    { id:2, domain:'youtube.com', action:'vpn' },
+    { id:3, domain:'*.gov.ru',    action:'bypass' },
+  ],
+  seq: 100,
+};
+
+let S = load();
+function load() {
+  try { const r = JSON.parse(localStorage.getItem('flux_demo')); if (r) return r; } catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULTS));
+}
+function save() { localStorage.setItem('flux_demo', JSON.stringify(S)); }
+
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.className = 'toast show'; clearTimeout(t._t); t._t = setTimeout(()=>t.className='toast', 1800); }
+function flag(cc) { if(!cc||cc.length!==2) return '🌐'; const A=0x1F1E6; return String.fromCodePoint(...[...cc.toUpperCase()].map(c=>A+c.charCodeAt(0)-65)); }
+function srv(code) { return SERVERS.find(s=>s.code===code) || SERVERS[0]; }
+function bars(ping) { const lvl = ping<60?4:ping<110?3:2; let h=''; for(let i=1;i<=4;i++){ const on=i<=lvl; h+=`<i class="${on?'':'dim'}" style="height:${4+i*3}px"></i>`;} return h; }
+
+// ===== gate =====
+function fillDemo(){ document.getElementById('keyInput').value = DEMO_KEY; }
+function unlock(){
+  const v = document.getElementById('keyInput').value.trim().toUpperCase();
+  if(!v){ toast('Введите ключ'); return; }
+  S.key = v; save();
+  document.getElementById('gate').style.display='none';
+  toast('Ключ принят');
+}
+
+// ===== tabs =====
+function goTab(name){
+  ['connect','servers','split'].forEach(t=>{
+    document.getElementById('screen-'+t).classList.toggle('hidden', t!==name);
+  });
+  document.querySelectorAll('.tab').forEach(b=> b.classList.toggle('on', b.dataset.tab===name));
+  if(name==='servers') renderServers();
+  if(name==='split') renderSplit();
+}
+
+// ===== connect =====
+let timer=null, t0=0, downV=0, upV=0;
+function toggleConnect(){
+  S.connected = !S.connected; save();
+  renderConnect();
+  if(S.connected){ startSim(); toast('Подключено'); } else { stopSim(); toast('Отключено'); }
+}
+function renderConnect(){
+  const s = srv(S.activeServer);
+  document.getElementById('cpFlag').textContent = flag(s.cc);
+  document.getElementById('cpName').textContent = s.name;
+  document.getElementById('cpMeta').textContent = `Авто · ${s.ping}ms · load ${s.load}%`;
+  const on = S.connected;
+  document.getElementById('connEb').className = 'eb '+(on?'on':'off');
+  document.getElementById('connEb').textContent = on ? '// SECURE TUNNEL ACTIVE' : '// DISCONNECTED';
+  document.getElementById('connTitle').innerHTML = on ? 'Под <span class="c">защитой</span>' : 'Не <span class="c">защищено</span>';
+  document.getElementById('shieldBtn').className = 'shield-btn '+(on?'on':'off');
+  document.getElementById('shieldBg').className = 'shield-bg '+(on?'on':'off');
+  document.getElementById('tapHint').textContent = on ? 'Нажми, чтобы отключиться' : 'Нажми, чтобы подключиться';
+  document.getElementById('stPing').textContent = on ? s.ping : '—';
+  // shield fill
+  document.getElementById('shieldBody').setAttribute('fill', on?'url(#sg)':'rgba(255,255,255,0.05)');
+  document.getElementById('shieldBody').setAttribute('stroke', on?'#d4ff66':'rgba(255,255,255,0.25)');
+  document.getElementById('shieldBolt').setAttribute('fill', on?'#050505':'rgba(255,255,255,0.3)');
+}
+function startSim(){
+  t0 = Date.now();
+  timer = setInterval(()=>{
+    const sec = Math.floor((Date.now()-t0)/1000);
+    const hh=String(Math.floor(sec/3600)).padStart(2,'0');
+    const mm=String(Math.floor(sec%3600/60)).padStart(2,'0');
+    const ss=String(sec%60).padStart(2,'0');
+    document.getElementById('uptime').textContent = `UPTIME ${hh}:${mm}:${ss}`;
+    downV = Math.max(0, downV + (Math.random()*4-1.6)); if(downV>40)downV=40;
+    upV   = Math.max(0, upV + (Math.random()*1.4-0.5)); if(upV>12)upV=12;
+    document.getElementById('stDown').textContent = downV.toFixed(1);
+    document.getElementById('stUp').textContent = upV.toFixed(1);
+  }, 1000);
+}
+function stopSim(){ clearInterval(timer); document.getElementById('uptime').textContent=''; downV=0; upV=0; document.getElementById('stDown').textContent='0.0'; document.getElementById('stUp').textContent='0.0'; }
+
+// ===== servers =====
+function renderServers(){
+  const q = (document.getElementById('srvSearch').value||'').toLowerCase();
+  const match = s => s.name.toLowerCase().includes(q);
+  const el = document.getElementById('serverGroups');
+  const best = [...SERVERS].sort((a,b)=>a.ping-b.ping)[0];
+  const recent = SERVERS.filter(s=>['us-nyc-01','jp-tok-01'].includes(s.code));
+  const groups = [
+    ['Авто-выбор', [best].filter(match)],
+    ['Недавние', recent.filter(match)],
+    ['Все серверы', SERVERS.filter(match)],
+  ];
+  el.innerHTML = groups.map(([label, list]) => list.length ? `
+    <div class="group-label">${label}</div>
+    ${list.map(s=>`
+      <div class="srv ${s.code===S.activeServer?'active':''}" onclick="pickServer('${s.code}')">
+        <div class="flag">${flag(s.cc)}</div>
+        <div class="info"><div class="nm">${s.name}</div><div class="meta">${s.ping}ms · load ${s.load}%</div></div>
+        <span class="tier ${s.tier}">${s.tier}</span>
+        <div class="bars">${bars(s.ping)}</div>
+        <div class="radio"></div>
+      </div>`).join('')}
+  ` : '').join('');
+}
+function pickServer(code){ S.activeServer = code; save(); renderServers(); renderConnect(); toast('Сервер выбран'); }
+
+// ===== split =====
+const MODE_DESC = {
+  full: 'Весь трафик устройства идёт через зашифрованный туннель.',
+  split_include: 'Через VPN идут ТОЛЬКО приложения и сайты со статусом VPN. Остальное — напрямую.',
+  split_exclude: 'Через VPN идёт всё, КРОМЕ приложений и сайтов со статусом BYPASS.',
+};
+const COLORS = ['#b4ff00','#ff5fa8','#37aee2','#ff8c00','#9b8cff','#25d366'];
+function colorFor(str){ let h=0; for(const c of str)h=(h*31+c.charCodeAt(0))>>>0; return COLORS[h%COLORS.length]; }
+function renderSplit(){
+  document.querySelectorAll('#modeSeg button').forEach(b=> b.classList.toggle('on', b.dataset.mode===S.mode));
+  document.getElementById('modeDesc').textContent = MODE_DESC[S.mode];
+  const al = document.getElementById('appList');
+  al.innerHTML = S.apps.length ? S.apps.map(a=>`
+    <div class="rule">
+      <div class="ic" style="background:${colorFor(a.bundle_id)}">${(a.app_name||a.bundle_id||'?')[0].toUpperCase()}</div>
+      <div class="nm"><div class="t">${a.app_name||a.bundle_id}</div><div class="s">${a.bundle_id}</div></div>
+      <span class="pill ${a.action}" onclick="toggleApp(${a.id})">${a.action}</span>
+      <span class="x" onclick="delApp(${a.id})">×</span>
+    </div>`).join('') : '<div class="empty">Пока нет приложений.</div>';
+  const sl = document.getElementById('siteList');
+  sl.innerHTML = S.sites.length ? S.sites.map(s=>`
+    <div class="rule">
+      <div class="ic" style="background:${colorFor(s.domain)}">@</div>
+      <div class="nm"><div class="t">${s.domain}</div><div class="s">домен</div></div>
+      <span class="pill ${s.action}" onclick="toggleSite(${s.id})">${s.action}</span>
+      <span class="x" onclick="delSite(${s.id})">×</span>
+    </div>`).join('') : '<div class="empty">Пока нет сайтов.</div>';
+}
+function setMode(m){ S.mode=m; save(); renderSplit(); }
+function addApp(){
+  const name=document.getElementById('appName').value.trim();
+  const bundle=document.getElementById('appBundle').value.trim();
+  if(!bundle){ toast('Укажите bundle id'); return; }
+  S.apps.push({id:++S.seq, bundle_id:bundle, app_name:name||bundle, action:'vpn'}); save();
+  document.getElementById('appName').value=''; document.getElementById('appBundle').value='';
+  renderSplit(); toast('Приложение добавлено');
+}
+function toggleApp(id){ const a=S.apps.find(x=>x.id===id); if(a){a.action=a.action==='vpn'?'bypass':'vpn'; save(); renderSplit();} }
+function delApp(id){ S.apps=S.apps.filter(x=>x.id!==id); save(); renderSplit(); }
+function addSite(){
+  const d=document.getElementById('siteDomain').value.trim().toLowerCase();
+  if(!d){ toast('Укажите домен'); return; }
+  S.sites.push({id:++S.seq, domain:d, action:'vpn'}); save();
+  document.getElementById('siteDomain').value=''; renderSplit(); toast('Сайт добавлен');
+}
+function toggleSite(id){ const s=S.sites.find(x=>x.id===id); if(s){s.action=s.action==='vpn'?'bypass':'vpn'; save(); renderSplit();} }
+function delSite(id){ S.sites=S.sites.filter(x=>x.id!==id); save(); renderSplit(); }
+
+// ===== boot =====
+(function(){
+  if(S.key){ document.getElementById('gate').style.display='none'; }
+  renderConnect();
+  if(S.connected) startSim();
+})();
+</script>
+</body>
+</html>
